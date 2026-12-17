@@ -57,10 +57,15 @@ export async function registryStatus(config: ResolvedCliConfig) {
     .sort((a, b) => (`${a.id}@${a.version}` < `${b.id}@${b.version}` ? -1 : 1));
 }
 
+/** Minimum supported Node.js major version checked by doctor. */
+export const minimumSupportedNodeMajor = 22;
+
 /** Checks all local Profile pins without changing any data or fetching Registry updates. */
 export async function diagnose(config: ResolvedCliConfig, experimental: boolean) {
-  if (Number(process.versions.node.split(".")[0]) !== 24)
+  const nodeMajor = Number(process.versions.node.split(".")[0]);
+  if (!Number.isInteger(nodeMajor) || nodeMajor < minimumSupportedNodeMajor) {
     throw new PayoutJpConfigurationError("PJP_CONFIG_INVALID");
+  }
   const profiles = await installedProfiles(config, experimental);
   const registries = await registryStatus(config);
   for (const profile of profiles) await resolveBankRegistries(profile, config.registryPaths);

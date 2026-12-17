@@ -29,7 +29,7 @@ async function directory() {
   directories.push(path);
   return path;
 }
-async function capture(args: string[], cwd = root, input?: string) {
+async function capture(args: string[], cwd = root, input?: string | Uint8Array) {
   let stdout = "";
   let stderr = "";
   const exitCode = await runCli(args, {
@@ -290,6 +290,119 @@ describe("practical Bank CLI", () => {
     expect(JSON.parse(full.stdout).summary).toMatchObject({ totalItems: 121, errors: 121 });
     expect(human.exitCode).toBe(1);
     expect(human.stdout).toContain("Omitted: 21");
+    const japaneseHuman = await capture(
+      [
+        ...args
+          .map((arg) => (arg === "json" ? "text" : arg))
+          .map((arg, index, all) => (all[index - 1] === "--input-format" ? "json" : arg)),
+        "--locale",
+        "ja",
+      ],
+      root,
+      input,
+    );
+    expect(japaneseHuman.exitCode).toBe(1);
+    expect(japaneseHuman.stdout).toContain("省略: 21件");
+  });
+
+  it("audits explicit CP932 (Shift_JIS) CSV files and stdin with Japanese headers and redaction", async () => {
+    const cwd = await directory();
+    await writeFile(
+      join(cwd, "mapping.json"),
+      JSON.stringify({
+        schemaVersion: "1",
+        columns: {
+          bankCode: "銀行",
+          branchCode: "支店",
+          accountType: "種別",
+          accountNumber: "番号",
+          accountHolder: "名義",
+        },
+        values: { accountType: { 普通: "ordinary", 当座: "checking" } },
+        ignoreColumns: ["秘密"],
+      }),
+    );
+    // Raw CP932 bytes:
+    // 銀行,支店,種別,番号,名義,秘密\r\n
+    // 1234,001,普通,0123456,㈱ｶ)ｻﾝﾌﾟﾙ,PRIVATE-SECRET\r\n
+    // 1234,001,当座,12X4567,PRIVATE-HOLDER,PRIVATE-SECRET\r\n
+    const cp932Bytes = Buffer.concat([
+      Buffer.from([
+        0x8b, 0xe2, 0x8d, 0x73, 0x2c, 0x8e, 0x78, 0x93, 0x58, 0x2c, 0x8e, 0xed, 0x95, 0xca, 0x2c,
+        0x94, 0xd4, 0x8d, 0x86, 0x2c, 0x96, 0xbc, 0x8b, 0x60, 0x2c, 0x94, 0xe9, 0x96, 0xa7, 0x0d,
+        0x0a,
+      ]),
+      Buffer.from("1234,001,", "ascii"),
+      Buffer.from([0x95, 0x81, 0x92, 0xca]), // 普通
+      Buffer.from(",0123456,", "ascii"),
+      Buffer.from([0x87, 0x8a, 0xb6, 0x29, 0xbb, 0xdd, 0xcc, 0xdf, 0xd9]), // ㈱ｶ)ｻﾝﾌﾟﾙ
+      Buffer.from(",PRIVATE-SECRET\r\n1234,001,", "ascii"),
+      Buffer.from([0x93, 0x96, 0x8d, 0xc0]), // 当座
+      Buffer.from(",12X4567,PRIVATE-HOLDER,PRIVATE-SECRET\r\n", "ascii"),
+    ]);
+    const csvPath = join(cwd, "recipients-cp932.csv");
+    await writeFile(csvPath, cp932Bytes);
+
+    const fileResult = await capture(
+      [
+        "audit",
+        csvPath,
+        "--profile",
+        "bank-generic-jp",
+        "--mapping",
+        "mapping.json",
+        "--encoding",
+        "cp932",
+        "--format",
+        "json",
+      ],
+      cwd,
+    );
+    expect(fileResult.exitCode).toBe(1);
+    const report = JSON.parse(fileResult.stdout);
+    expect(report.summary).toMatchObject({ totalItems: 2, passedItems: 1, failedItems: 1 });
+    expect(report.items[1].findings[0]).toMatchObject({
+      ruleId: "BANK-NUMBER-001",
+      location: { itemIndex: 1, line: 3 },
+    });
+    expect(fileResult.stdout).not.toMatch(/PRIVATE|ｻﾝﾌﾟﾙ/u);
+
+    const stdinResult = await capture(
+      [...audit("csv"), "--mapping", "mapping.json", "--encoding", "cp932"],
+      cwd,
+      cp932Bytes,
+    );
+    expect(stdinResult.exitCode).toBe(1);
+    expect(stdinResult.stdout).toBe(fileResult.stdout);
+  });
+
+  it("rejects invalid CP932 bytes, UTF-8 BOM under cp932, and cp932 on JSON without silent substitution", async () => {
+    for (const badBytes of [
+      Buffer.from([0x81]),
+      Buffer.from([0x81, 0x30]),
+      Buffer.from([0x80]),
+      Buffer.from("銀行,支店\n", "utf8"),
+      Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(goodCsv, "ascii")]),
+    ]) {
+      const result = await capture(
+        [...audit("csv"), "--encoding", "cp932", "--locale", "ja"],
+        root,
+        badBytes,
+      );
+      expect(result.exitCode).toBe(2);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toContain("Reason: invalid_cp932");
+      expect(result.stderr).toContain("確認: CP932");
+      expect(result.stderr).not.toContain("\uFFFD");
+    }
+
+    const jsonWithCp932 = await capture(
+      [...audit("json"), "--encoding", "cp932"],
+      root,
+      JSON.stringify({ schemaVersion: "1", items: [{ destination: good }] }),
+    );
+    expect(jsonWithCp932.exitCode).toBe(2);
+    expect(jsonWithCp932.stderr).toContain("PJP_CONFIG_INVALID");
   });
 
   it("rejects unsupported rails, conflicting Profiles, excessive rows and invalid IDs globally", async () => {

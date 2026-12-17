@@ -1,65 +1,28 @@
+import { BankTransferDestinationV1Schema, prepareBankTransferValidatorV1 } from "@payoutjp/bank";
 import {
-  BankAccountTypeSchema,
-  BankTransferDestinationV1Schema,
-  prepareBankTransferValidatorV1,
-} from "@payoutjp/bank";
-import {
+  type CompatibilityProfileV1,
   createItemId,
   createRuleId,
   createValidationReportV1,
+  type FindingV1,
   ItemIdSchema,
   PayoutJpConfigurationError,
-  type CompatibilityProfileV1,
-  type FindingV1,
   type ValidationItemInputV1,
 } from "@payoutjp/core";
-import { parse } from "csv-parse/sync";
-import { z } from "zod";
 import { resolveBankProfile, resolveBankRegistries } from "./artifacts.js";
 import type { ResolvedCliConfig } from "./config.js";
-import { CliInputError, type InputSource, parseJson, readUtf8 } from "./io.js";
+import { CliInputError, type InputEncoding, type InputSource, readText } from "./io.js";
+import { loadJsonAuditRows } from "./loaders/batch-json.js";
+import { loadCsvAuditRows } from "./loaders/csv.js";
+import { bankDestinationFields } from "./loaders/types.js";
 import { baseSafetyNotice, experimentalProfileNotice } from "./notices.js";
 import { version } from "./version.js";
-
-const fields = ["bankCode", "branchCode", "accountType", "accountNumber", "accountHolder"] as const;
-const fieldSchema = z.enum([...fields, "id"]);
-const MappingSchema = z.strictObject({
-  schemaVersion: z.literal("1"),
-  columns: z
-    .partialRecord(fieldSchema, z.string().min(1))
-    .refine((columns) => fields.every((field) => columns[field] !== undefined)),
-  values: z
-    .strictObject({ accountType: z.record(z.string(), BankAccountTypeSchema).optional() })
-    .optional(),
-  ignoreColumns: z.array(z.string().min(1)).optional(),
-});
-type CsvMapping = z.infer<typeof MappingSchema>;
-interface AuditRow {
-  readonly destination: unknown;
-  readonly id?: unknown;
-  readonly profileId?: string;
-  readonly line?: number;
-  readonly malformed?: boolean;
-}
-const BatchSchema = z.strictObject({
-  schemaVersion: z.literal("1"),
-  items: z.array(z.unknown()).min(1).max(100_000),
-});
-const ItemSchema = z.strictObject({
-  id: z.unknown().optional(),
-  profileId: z.string().min(1).optional(),
-  destination: z.unknown(),
-});
-const CsvRecordSchema = z.object({
-  record: z.array(z.string()),
-  raw: z.string(),
-  info: z.object({ lines: z.number() }),
-});
 
 /** Options for a bounded single-Profile Bank audit; identifiers are private by default. */
 export interface AuditCommandOptions {
   readonly path: string;
   readonly format: "json" | "csv";
+  readonly encoding?: InputEncoding;
   readonly source?: InputSource;
   readonly selector?: string;
   readonly mapping?: string;
@@ -68,101 +31,10 @@ export interface AuditCommandOptions {
   readonly config: ResolvedCliConfig;
 }
 
-function object(value: unknown): Record<string, unknown> | undefined {
+function asPlainObject(value: unknown): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : undefined;
-}
-
-async function csvRows(text: string, mappingPath?: string): Promise<AuditRow[]> {
-  let mapping: CsvMapping | undefined;
-  if (mappingPath !== undefined) {
-    const result = MappingSchema.safeParse(
-      parseJson(await readUtf8(mappingPath, undefined, 1024 * 1024)),
-    );
-    if (!result.success) throw new PayoutJpConfigurationError("PJP_CONFIG_INVALID");
-    mapping = result.data;
-  }
-  let decoded: unknown;
-  try {
-    decoded = parse(text, {
-      bom: true,
-      cast: false,
-      trim: false,
-      raw: true,
-      info: true,
-      relax_column_count: true,
-      max_record_size: 64 * 1024,
-      skip_empty_lines: false,
-      on_record: (record: string[], context: { records: number }) => {
-        if (context.records > 100_001) throw new CliInputError("batch_size");
-        return record;
-      },
-    });
-  } catch {
-    throw new CliInputError("csv_syntax");
-  }
-  const parsed = z.array(CsvRecordSchema).max(100_001).safeParse(decoded);
-  if (!parsed.success || parsed.data.length < 2) throw new CliInputError("empty_or_large_batch");
-  const header = parsed.data[0]?.record ?? [];
-  if (new Set(header).size !== header.length) throw new CliInputError("duplicate_header");
-  const columns =
-    mapping?.columns ?? Object.fromEntries([...fields, "id"].map((field) => [field, field]));
-  const ignored = mapping?.ignoreColumns ?? [];
-  const activeColumns = Object.entries(columns).filter(
-    ([field, column]) => field !== "id" || header.includes(column),
-  );
-  const named = activeColumns.map(([, column]) => column);
-  if (
-    new Set(named).size !== named.length ||
-    new Set(ignored).size !== ignored.length ||
-    ignored.some((column) => named.includes(column)) ||
-    fields.some((field) => !header.includes(columns[field] ?? "")) ||
-    (mapping !== undefined && Object.values(columns).some((column) => !header.includes(column))) ||
-    ignored.some((column) => !header.includes(column)) ||
-    header.some((column) => !named.includes(column) && !ignored.includes(column))
-  ) {
-    throw new CliInputError("header_mapping", "columns");
-  }
-  let nextLine = 1 + (parsed.data[0]?.raw.match(/\r\n|\r|\n/gu)?.length ?? 0);
-  return parsed.data.slice(1).map(({ record, raw }) => {
-    if (
-      Buffer.byteLength(raw, "utf8") > 64 * 1024 ||
-      record.some((field) => Buffer.byteLength(field, "utf8") > 8 * 1024)
-    )
-      throw new CliInputError("record_size");
-    const newlineCount = raw.match(/\r\n|\r|\n/gu)?.length ?? 0;
-    const line = nextLine;
-    nextLine += newlineCount;
-    const destination: Record<string, unknown> = { schemaVersion: "1", rail: "bank_transfer" };
-    for (const [field, column] of activeColumns) {
-      destination[field] = record[header.indexOf(column)] ?? "";
-    }
-    if (mapping?.values?.accountType && typeof destination.accountType === "string") {
-      destination.accountType = Object.hasOwn(mapping.values.accountType, destination.accountType)
-        ? mapping.values.accountType[destination.accountType]
-        : undefined;
-    }
-    return {
-      destination,
-      line: Math.max(1, line),
-      malformed: record.length !== header.length || (record.length === 1 && record[0] === ""),
-    };
-  });
-}
-
-function jsonRows(text: string): AuditRow[] {
-  const batch = BatchSchema.safeParse(parseJson(text));
-  if (!batch.success) throw new CliInputError("batch_schema");
-  return batch.data.items.map((input) => {
-    const item = ItemSchema.safeParse(input);
-    if (!item.success) return { destination: undefined, malformed: true };
-    return {
-      destination: item.data.destination,
-      ...(item.data.id === undefined ? {} : { id: item.data.id }),
-      ...(item.data.profileId === undefined ? {} : { profileId: item.data.profileId }),
-    };
-  });
 }
 
 function schemaFindings(
@@ -189,25 +61,43 @@ function schemaFindings(
 
 /** Runs every interpretable row and returns the existing complete, canonical report contract. */
 export async function runAuditCommand(options: AuditCommandOptions) {
-  const text = await readUtf8(options.path, options.source);
-  if (options.mapping !== undefined && options.format !== "csv")
+  const encoding: InputEncoding = options.encoding ?? "utf8";
+  if (options.mapping !== undefined && options.format !== "csv") {
     throw new PayoutJpConfigurationError("PJP_CONFIG_INVALID");
-  const rows = options.format === "csv" ? await csvRows(text, options.mapping) : jsonRows(text);
-  if (rows.length === 0 || rows.length > 100_000) throw new CliInputError("batch_size");
+  }
+  if (encoding !== "utf8" && options.format !== "csv") {
+    throw new PayoutJpConfigurationError("PJP_CONFIG_INVALID");
+  }
+
+  const text = await readText(options.path, options.source, { encoding });
+  const rows =
+    options.format === "csv"
+      ? await loadCsvAuditRows(text, {
+          ...(options.mapping === undefined ? {} : { mappingPath: options.mapping }),
+          stripBom: encoding === "utf8",
+        })
+      : loadJsonAuditRows(text);
+  if (rows.length === 0 || rows.length > 100_000) {
+    throw new CliInputError("batch_size");
+  }
+
   const selectors = new Set(rows.flatMap((row) => (row.profileId ? [row.profileId] : [])));
   if (options.selector) selectors.add(options.selector);
-  if (selectors.size !== 1)
+  if (selectors.size !== 1) {
     throw new PayoutJpConfigurationError(
       selectors.size === 0 ? "PJP_PROFILE_NOT_FOUND" : "PJP_CONFIG_INVALID",
     );
+  }
   const selector = [...selectors][0];
   if (
     !selector ||
     (options.format === "json" &&
       options.selector === undefined &&
       rows.some((row) => !row.malformed && row.profileId === undefined))
-  )
+  ) {
     throw new PayoutJpConfigurationError("PJP_CONFIG_INVALID");
+  }
+
   const profile = await resolveBankProfile(
     selector,
     options.config.profilePaths,
@@ -219,12 +109,17 @@ export async function runAuditCommand(options: AuditCommandOptions) {
     registries,
     allowExperimental: options.experimental,
   });
+
   const seenIds = new Set<string>();
+  const knownFields: readonly string[] = [...bankDestinationFields, "schemaVersion", "rail"];
   let totalFindings = 0;
+
   const items: ValidationItemInputV1[] = rows.map((row, index) => {
-    const raw = object(row.destination);
-    if (raw?.rail !== undefined && raw.rail !== "bank_transfer")
+    const raw = asPlainObject(row.destination);
+    if (raw?.rail !== undefined && raw.rail !== "bank_transfer") {
       throw new CliInputError("unsupported_rail");
+    }
+
     let id = createItemId(`item-${String(index + 1).padStart(6, "0")}`);
     if (options.idPolicy === "input") {
       const supplied = row.id ?? raw?.id;
@@ -234,11 +129,13 @@ export async function runAuditCommand(options: AuditCommandOptions) {
         result.data.length > 128 ||
         seenIds.has(result.data) ||
         (row.id !== undefined && raw?.id !== undefined && row.id !== raw.id)
-      )
+      ) {
         throw new CliInputError("invalid_or_duplicate_id", "id");
+      }
       id = result.data;
       seenIds.add(id);
     }
+
     const destination = raw
       ? Object.fromEntries(Object.entries(raw).filter(([key]) => key !== "id"))
       : row.destination;
@@ -252,8 +149,7 @@ export async function runAuditCommand(options: AuditCommandOptions) {
               ...new Set(
                 parsed.error.issues.map((issue) => {
                   const field = issue.path[0];
-                  return typeof field === "string" &&
-                    [...fields, "schemaVersion", "rail"].includes(field)
+                  return typeof field === "string" && knownFields.includes(field)
                     ? `destination.${field}`
                     : "destination";
                 }),
@@ -261,10 +157,14 @@ export async function runAuditCommand(options: AuditCommandOptions) {
             ];
       findings = schemaFindings(profile, index, paths);
     } else {
-      if (fields.some((field) => Buffer.byteLength(parsed.data[field], "utf8") > 8 * 1024))
+      if (
+        bankDestinationFields.some((field) => Buffer.byteLength(parsed.data[field], "utf8") > 8192)
+      ) {
         throw new CliInputError("field_size");
+      }
       findings = validate(parsed.data, index);
     }
+
     findings = findings.map((finding) => ({
       ...finding,
       location: {
@@ -275,10 +175,14 @@ export async function runAuditCommand(options: AuditCommandOptions) {
           : {}),
       },
     }));
+
     totalFindings += findings.length;
-    if (totalFindings > 100_000) throw new CliInputError("finding_limit");
+    if (totalFindings > 100_000) {
+      throw new CliInputError("finding_limit");
+    }
     return { id, index, rail: "bank_transfer", findings };
   });
+
   return createValidationReportV1({
     tool: { name: "payoutjp", version },
     profiles: [{ id: profile.id, version: profile.version, status: profile.status }],

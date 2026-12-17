@@ -25,6 +25,7 @@ export type BankRuleContextV1 = RuleContextV1<
 > & {
   readonly bankIndex?: ReadonlyMap<string, readonly BankEntryV1[]>;
   readonly branchIndex?: ReadonlyMap<string, readonly BankEntryV1[]>;
+  readonly bankBranchSetIndex?: ReadonlyMap<string, ReadonlySet<string>>;
 };
 
 const EmptyParamsSchema = z.strictObject({});
@@ -60,21 +61,43 @@ function finding(
   };
 }
 
-interface BankRuleDefinition<TParams extends Record<string, unknown>> {
+interface BankRuleDefinition<TParams extends Record<string, unknown>, TCompiled = TParams> {
   readonly id: string;
   readonly defaultSeverity: Severity;
   readonly paramsSchema: z.ZodType<TParams>;
-  readonly applies?: (context: Readonly<BankRuleContextV1>, params: Readonly<TParams>) => boolean;
+  readonly compileParams?: (params: Readonly<TParams>) => TCompiled;
+  readonly applies?: (context: Readonly<BankRuleContextV1>, params: Readonly<TCompiled>) => boolean;
   readonly evaluate: (
     context: Readonly<BankRuleContextV1>,
-    params: Readonly<TParams>,
+    params: Readonly<TCompiled>,
     rule: Rule<BankRuleContextV1>,
   ) => readonly FindingV1[];
 }
 
-function defineBankRule<TParams extends Record<string, unknown>>(
-  definition: BankRuleDefinition<TParams>,
+function defineBankRule<TParams extends Record<string, unknown>, TCompiled = TParams>(
+  definition: BankRuleDefinition<TParams, TCompiled>,
 ): Rule<BankRuleContextV1> {
+  const compiledCache = new WeakMap<object, TCompiled>();
+
+  function resolveParams(rawParams: unknown): TCompiled {
+    if (typeof rawParams === "object" && rawParams !== null && Object.isFrozen(rawParams)) {
+      const cached = compiledCache.get(rawParams);
+      if (cached !== undefined) {
+        return cached;
+      }
+      const parsed = definition.paramsSchema.parse(rawParams);
+      const compiled = definition.compileParams
+        ? definition.compileParams(parsed)
+        : (parsed as unknown as TCompiled);
+      compiledCache.set(rawParams, compiled);
+      return compiled;
+    }
+    const parsed = definition.paramsSchema.parse(rawParams);
+    return definition.compileParams
+      ? definition.compileParams(parsed)
+      : (parsed as unknown as TCompiled);
+  }
+
   const rule: Rule<BankRuleContextV1> = {
     id: createRuleId(definition.id),
     defaultSeverity: definition.defaultSeverity,
@@ -82,11 +105,11 @@ function defineBankRule<TParams extends Record<string, unknown>>(
       return definition.paramsSchema.parse(input ?? {});
     },
     applies(context): boolean {
-      const params = definition.paramsSchema.parse(context.params);
+      const params = resolveParams(context.params);
       return definition.applies?.(context, params) ?? true;
     },
     evaluate(context): readonly FindingV1[] {
-      const params = definition.paramsSchema.parse(context.params);
+      const params = resolveParams(context.params);
       return definition.evaluate(context, params, rule);
     },
   };
@@ -153,6 +176,18 @@ export const branchCodeSyntaxRule = defineBankRule({
   },
 });
 
+function hasBankDirectory(context: Readonly<BankRuleContextV1>): boolean {
+  if (context.bankIndex !== undefined && context.registries.size > 0) {
+    return true;
+  }
+  for (const registry of context.registries.values()) {
+    if (registry.kind === "bank-directory" && registry.payload.kind === "bank-directory") {
+      return true;
+    }
+  }
+  return false;
+}
+
 function bankDirectories(context: Readonly<BankRuleContextV1>) {
   return [...context.registries.values()]
     .filter(
@@ -169,11 +204,24 @@ function declaredBanks(context: Readonly<BankRuleContextV1>) {
   );
 }
 
+function branchBelongsToDeclaredBank(context: Readonly<BankRuleContextV1>): boolean {
+  if (context.bankBranchSetIndex) {
+    return (
+      context.bankBranchSetIndex
+        .get(context.destination.bankCode)
+        ?.has(context.destination.branchCode) ?? false
+    );
+  }
+  return declaredBanks(context).some((bank) =>
+    bank.branches.some((branch) => branch.code === context.destination.branchCode),
+  );
+}
+
 export const bankCodeExistsRule = defineBankRule({
   id: "BANK-CODE-002",
   defaultSeverity: "error",
   paramsSchema: EmptyParamsSchema,
-  applies: (context) => bankDirectories(context).length > 0,
+  applies: (context) => hasBankDirectory(context),
   evaluate(context, _params, rule) {
     if (declaredBanks(context).length > 0) {
       return [];
@@ -206,14 +254,11 @@ export const branchCodeExistsRule = defineBankRule({
   id: "BANK-BRANCH-002",
   defaultSeverity: "error",
   paramsSchema: EmptyParamsSchema,
-  applies: (context) => bankDirectories(context).length > 0,
+  applies: (context) => hasBankDirectory(context),
   evaluate(context, _params, rule) {
-    const banks = declaredBanks(context);
     if (
-      banks.length === 0 ||
-      banks.some((bank) =>
-        bank.branches.some((branch) => branch.code === context.destination.branchCode),
-      ) ||
+      declaredBanks(context).length === 0 ||
+      branchBelongsToDeclaredBank(context) ||
       branchOwners(context).length > 0
     ) {
       return [];
@@ -237,13 +282,13 @@ export const branchOwnershipRule = defineBankRule({
   id: "BANK-BRANCH-003",
   defaultSeverity: "error",
   paramsSchema: EmptyParamsSchema,
-  applies: (context) => bankDirectories(context).length > 0,
+  applies: (context) => hasBankDirectory(context),
   evaluate(context, _params, rule) {
-    const banks = declaredBanks(context);
-    const belongsToDeclaredBank = banks.some((bank) =>
-      bank.branches.some((branch) => branch.code === context.destination.branchCode),
-    );
-    if (banks.length === 0 || belongsToDeclaredBank || branchOwners(context).length === 0) {
+    if (
+      declaredBanks(context).length === 0 ||
+      branchBelongsToDeclaredBank(context) ||
+      branchOwners(context).length === 0
+    ) {
       return [];
     }
     return [
@@ -472,9 +517,15 @@ export const accountHolderCharsetRule = defineBankRule({
   id: "BANK-HOLDER-005",
   defaultSeverity: "error",
   paramsSchema: AccountHolderCharsetParamsSchema,
+  compileParams(params) {
+    return { allowedCharacters: new Set(params.allowedCharacters) };
+  },
   evaluate(context, params, rule) {
-    const allowed = new Set(params.allowedCharacters);
-    if ([...context.destination.accountHolder].every((character) => allowed.has(character))) {
+    if (
+      [...context.destination.accountHolder].every((character) =>
+        params.allowedCharacters.has(character),
+      )
+    ) {
       return [];
     }
     return [

@@ -79,14 +79,18 @@ function assertFindingContext<TContext extends RuleContextV1>(
   }
 }
 
-/**
- * Executes applicable rules in stable RuleId order and returns canonically sorted findings.
- * The context factory allows each rule to receive its own already-parsed params.
- */
-export function executeRules<TContext extends RuleContextV1>(
-  rules: Iterable<Rule<TContext>>,
+/** Reusable deterministic executor over an already-ordered, duplicate-free rule set. */
+export type PreparedRuleExecutor<TContext extends RuleContextV1> = (
   createContext: (rule: Rule<TContext>) => Readonly<TContext>,
-): readonly FindingV1[] {
+) => readonly FindingV1[];
+
+/**
+ * Prepares a deterministic rule executor once by validating uniqueness and sorting RuleIds.
+ * Reuse this executor across batches to avoid repeated rule sorting per item.
+ */
+export function prepareRuleExecutor<TContext extends RuleContextV1>(
+  rules: Iterable<Rule<TContext>>,
+): PreparedRuleExecutor<TContext> {
   const orderedRules = [...rules].sort((left, right) => compareStrings(left.id, right.id));
   const seen = new Set<string>();
 
@@ -97,29 +101,42 @@ export function executeRules<TContext extends RuleContextV1>(
     seen.add(rule.id);
   }
 
-  const findings: FindingV1[] = [];
-  for (const rule of orderedRules) {
-    try {
-      const context = createContext(rule);
-      if (!rule.applies(context)) {
-        continue;
-      }
-
-      for (const output of rule.evaluate(context)) {
-        const parsed = FindingV1Schema.safeParse(output);
-        if (!parsed.success) {
-          throw new PayoutJpInternalError();
+  return (createContext) => {
+    const findings: FindingV1[] = [];
+    for (const rule of orderedRules) {
+      try {
+        const context = createContext(rule);
+        if (!rule.applies(context)) {
+          continue;
         }
-        assertFindingContext(parsed.data, rule, context);
-        findings.push(parsed.data);
-      }
-    } catch (error) {
-      if (isPayoutJpError(error)) {
-        throw error;
-      }
-      throw new PayoutJpInternalError();
-    }
-  }
 
-  return sortFindings(findings);
+        for (const output of rule.evaluate(context)) {
+          const parsed = FindingV1Schema.safeParse(output);
+          if (!parsed.success) {
+            throw new PayoutJpInternalError();
+          }
+          assertFindingContext(parsed.data, rule, context);
+          findings.push(parsed.data);
+        }
+      } catch (error) {
+        if (isPayoutJpError(error)) {
+          throw error;
+        }
+        throw new PayoutJpInternalError();
+      }
+    }
+
+    return findings.length <= 1 ? findings : sortFindings(findings);
+  };
+}
+
+/**
+ * Executes applicable rules in stable RuleId order and returns canonically sorted findings.
+ * The context factory allows each rule to receive its own already-parsed params.
+ */
+export function executeRules<TContext extends RuleContextV1>(
+  rules: Iterable<Rule<TContext>>,
+  createContext: (rule: Rule<TContext>) => Readonly<TContext>,
+): readonly FindingV1[] {
+  return prepareRuleExecutor(rules)(createContext);
 }

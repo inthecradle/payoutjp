@@ -1,7 +1,7 @@
 # Bank CSVの一括検査
 
 公開済み`0.1.0-alpha.2`の機能です。alpha.1には含まれません。
-Node.js 24でCLIの版を固定してインストールします。
+Node.js 22以降（Node.js 24 LTS検証済み）でCLIの版を固定してインストールします。
 
 ## 初めて試す
 
@@ -18,7 +18,7 @@ payoutjp audit recipients.csv --profile bank-generic-jp@0.1.0 --mapping columns.
 
 ## ソースから利用する
 
-Node.js 24 / pnpm 11.25.0を使い、リポジトリ直下でビルドします。
+Node.js 24 / pnpm 12.28.0を使い、リポジトリ直下でビルドします。
 ディレクトリ移動後も実行できるよう、CLIの絶対パスを保持する関数を定義します。
 
 ```sh
@@ -32,7 +32,7 @@ payoutjp() { node "$PAYOUTJP_CLI" "$@"; }
 
 ## 手持ちのCSV
 
-UTF-8、ヘッダーあり、カンマ区切りを受け付けます。BOM、CRLF/LF、引用符内の改行を扱います。
+UTF-8（既定）または明示的な `--encoding cp932`（Shift_JIS / Windows-31J）による、ヘッダーあり・カンマ区切りのCSVを受け付けます。UTF-8ではBOM、CRLF/LF、引用符内の改行を扱います。CP932指定時は不正バイト列や変換不能文字を黙って置換せずエラー終了します（JSON入力および設定・列対応ファイルはUTF-8固定です）。
 標準の列は`bankCode,branchCode,accountType,accountNumber,accountHolder`で、`id`は任意です。
 番号は文字列のまま保持します。表計算ソフト等で消えた先頭ゼロは復元できません。
 元システムから番号を文字列として出力し直してください。
@@ -60,6 +60,7 @@ UTF-8、ヘッダーあり、カンマ区切りを受け付けます。BOM、CRL
 ```sh
 payoutjp audit recipients.csv --profile bank-generic-jp@0.1.0 --mapping columns.json --format json --output report.json
 payoutjp audit recipients.csv --profile bank-generic-jp@0.1.0 --mapping columns.json --format json --output report.json --overwrite-report
+payoutjp audit recipients-sjis.csv --profile bank-generic-jp@0.1.0 --mapping columns.json --encoding cp932 --locale ja
 cat recipients.csv | payoutjp audit - --input-format csv --profile bank-generic-jp@0.1.0 --mapping columns.json
 ```
 

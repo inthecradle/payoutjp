@@ -1,20 +1,18 @@
 import {
   type CompatibilityProfileV1,
-  createItemId,
-  executeRules,
   type FindingV1,
-  loadCompatibilityProfileV1,
   PayoutJpConfigurationError,
   PayoutJpInputError,
-  PayoutJpIntegrityError,
+  prepareProfileExecution,
   type RegistryEnvelopeV1,
-  type Rule,
+  resolveItemId,
+  validateItemIndex,
 } from "@payoutjp/core";
 import {
-  JpycApplicationConfigV1Schema,
-  JpycDestinationV1Schema,
   type JpycApplicationConfigV1,
+  JpycApplicationConfigV1Schema,
   type JpycDestinationV1,
+  JpycDestinationV1Schema,
 } from "./contracts.js";
 import { jpycOfficialMainnetRegistryV1 } from "./official-registry.js";
 import { jpycCurrentMainnetProfileV1 } from "./profile.js";
@@ -35,58 +33,48 @@ export interface ValidateJpycDestinationV1Options {
   readonly itemIndex?: number;
 }
 
-function validateItemIndex(value: number): number {
-  if (!Number.isInteger(value) || value < 0) {
-    throw new PayoutJpConfigurationError("PJP_CONFIG_INVALID");
-  }
-  return value;
-}
-
-function verifyRegistries(
-  inputs: ReadonlyMap<string, RegistryEnvelopeV1<JpycContractRegistryV1>>,
-): ReadonlyMap<string, RegistryEnvelopeV1<JpycContractRegistryV1>> {
-  const verified = new Map<string, RegistryEnvelopeV1<JpycContractRegistryV1>>();
-  for (const [key, input] of inputs) {
-    const registry = loadJpycContractRegistryV1(input);
-    if (key !== registry.id) {
-      throw new PayoutJpIntegrityError("PJP_REGISTRY_INVALID");
+/** Prepares an owned immutable JPYC Profile/Registry validator once for repeated local checks. */
+export function prepareJpycDestinationValidatorV1(
+  options: Omit<ValidateJpycDestinationV1Options, "itemIndex"> = {},
+): (input: unknown, itemIndex?: number) => readonly FindingV1[] {
+  let applicationConfig: JpycApplicationConfigV1 | undefined;
+  if (options.applicationConfig !== undefined) {
+    const configResult = JpycApplicationConfigV1Schema.safeParse(options.applicationConfig);
+    if (!configResult.success) {
+      throw new PayoutJpConfigurationError("PJP_CONFIG_INVALID");
     }
-    verified.set(key, registry);
+    applicationConfig = Object.freeze({ ...configResult.data });
   }
-  return verified;
-}
 
-function selectReferencedRegistries(
-  profile: CompatibilityProfileV1,
-  registries: ReadonlyMap<string, RegistryEnvelopeV1<JpycContractRegistryV1>>,
-): ReadonlyMap<string, RegistryEnvelopeV1<JpycContractRegistryV1>> {
-  const selected = new Map<string, RegistryEnvelopeV1<JpycContractRegistryV1>>();
-  for (const reference of profile.registries) {
-    const registry = registries.get(reference.id);
-    if (registry === undefined || registry.version !== reference.version) {
-      throw new PayoutJpIntegrityError("PJP_REGISTRY_NOT_FOUND");
-    }
-    if (registry.sha256 !== reference.sha256) {
-      throw new PayoutJpIntegrityError("PJP_REGISTRY_DIGEST_MISMATCH");
-    }
-    selected.set(registry.id, registry);
-  }
-  return selected;
-}
+  const defaultRegistries = new Map([
+    [jpycOfficialMainnetRegistryV1.id, jpycOfficialMainnetRegistryV1],
+  ]);
+  const prepared = prepareProfileExecution<JpycRuleContextV1, JpycContractRegistryV1>({
+    profile: options.profile ?? jpycCurrentMainnetProfileV1,
+    expectedRail: "jpyc",
+    rules: jpycRules,
+    registries: options.registries ?? defaultRegistries,
+    loadRegistry: loadJpycContractRegistryV1,
+    registryRuleIds,
+  });
 
-function effectiveRule(
-  rule: Rule<JpycRuleContextV1>,
-  severity: FindingV1["severity"] | undefined,
-): Rule<JpycRuleContextV1> {
-  if (severity === undefined) {
-    return rule;
-  }
-  return {
-    ...rule,
-    defaultSeverity: severity,
-    evaluate(context) {
-      return rule.evaluate(context).map((entry) => ({ ...entry, severity }));
-    },
+  return (input, suppliedIndex = 0) => {
+    const destinationResult = JpycDestinationV1Schema.safeParse(input);
+    if (!destinationResult.success) {
+      throw new PayoutJpInputError();
+    }
+    const destination: JpycDestinationV1 = destinationResult.data;
+    const itemIndex = validateItemIndex(suppliedIndex);
+    const itemId = resolveItemId(itemIndex, destination.id);
+    return prepared.execute((rule) => ({
+      destination,
+      ...(applicationConfig === undefined ? {} : { applicationConfig }),
+      profile: prepared.profile,
+      params: prepared.paramsById.get(rule.id) ?? {},
+      registries: prepared.registries,
+      itemIndex,
+      itemId,
+    }));
   };
 }
 
@@ -95,61 +83,8 @@ export function validateJpycDestinationV1(
   input: unknown,
   options: ValidateJpycDestinationV1Options = {},
 ): readonly FindingV1[] {
-  const destinationResult = JpycDestinationV1Schema.safeParse(input);
-  if (!destinationResult.success) {
+  if (!JpycDestinationV1Schema.safeParse(input).success) {
     throw new PayoutJpInputError();
   }
-  const destination: JpycDestinationV1 = destinationResult.data;
-
-  let applicationConfig: JpycApplicationConfigV1 | undefined;
-  if (options.applicationConfig !== undefined) {
-    const configResult = JpycApplicationConfigV1Schema.safeParse(options.applicationConfig);
-    if (!configResult.success) {
-      throw new PayoutJpConfigurationError("PJP_CONFIG_INVALID");
-    }
-    applicationConfig = configResult.data;
-  }
-
-  const profile = loadCompatibilityProfileV1(options.profile ?? jpycCurrentMainnetProfileV1, {
-    rules: jpycRules,
-  });
-  if (profile.rail !== "jpyc") {
-    throw new PayoutJpConfigurationError("PJP_CONFIG_INVALID");
-  }
-
-  const defaultRegistries = new Map([
-    [jpycOfficialMainnetRegistryV1.id, jpycOfficialMainnetRegistryV1],
-  ]);
-  const verifiedRegistries = verifyRegistries(options.registries ?? defaultRegistries);
-  const registries = selectReferencedRegistries(profile, verifiedRegistries);
-  const enabledConfigurations = profile.rules.filter((configuration) => configuration.enabled);
-  if (
-    enabledConfigurations.some((configuration) => registryRuleIds.has(configuration.id)) &&
-    profile.registries.length === 0
-  ) {
-    throw new PayoutJpIntegrityError("PJP_REGISTRY_NOT_FOUND");
-  }
-
-  const itemIndex = validateItemIndex(options.itemIndex ?? 0);
-  const itemId = createItemId(destination.id ?? `item-${String(itemIndex + 1).padStart(6, "0")}`);
-  const ruleById = new Map(jpycRules.map((rule) => [rule.id, rule]));
-  const paramsById = new Map<string, Readonly<Record<string, unknown>>>();
-  const selectedRules = enabledConfigurations.map((configuration) => {
-    const rule = ruleById.get(configuration.id);
-    if (rule === undefined) {
-      throw new PayoutJpConfigurationError("PJP_RULE_UNKNOWN");
-    }
-    paramsById.set(rule.id, rule.parseParams(configuration.params));
-    return effectiveRule(rule, configuration.severity);
-  });
-
-  return executeRules(selectedRules, (rule) => ({
-    destination,
-    ...(applicationConfig === undefined ? {} : { applicationConfig }),
-    profile,
-    params: paramsById.get(rule.id) ?? {},
-    registries,
-    itemIndex,
-    itemId,
-  }));
+  return prepareJpycDestinationValidatorV1(options)(input, options.itemIndex ?? 0);
 }

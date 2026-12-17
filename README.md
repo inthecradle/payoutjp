@@ -132,8 +132,8 @@ stdin, local Registries, ID opt-in, limits, and CI usage.
 
 Requirements:
 
-- Node.js 24
-- pnpm 11.25.0 through Corepack
+- Node.js 22+ (Node.js 24 LTS primary CI target)
+- pnpm 12.28.0 through Corepack
 
 ```sh
 corepack enable pnpm

@@ -56,4 +56,23 @@ describe("prepared Bank validator", () => {
       true,
     );
   });
+  it("matches unindexed branch ownership checks and does not cache mutable params", () => {
+    const registry = loadBankDirectoryRegistryV1(read("registry/banks-synthetic.json"));
+    const profile = loadCompatibilityProfileV1(read("profiles/bank-synthetic-test.json"), {
+      rules: bankRules,
+    });
+    const registries = new Map([[registry.id, registry]]);
+    const prepared = prepareBankTransferValidatorV1({ profile, registries });
+
+    for (const candidate of [
+      good,
+      { ...good, branchCode: "999" },
+      { ...good, bankCode: "1234", branchCode: "201" },
+      { ...good, accountHolder: "INVALID!" },
+    ]) {
+      expect(prepared(candidate, 0)).toEqual(
+        validateBankTransferDestinationV1(candidate, { profile, registries, itemIndex: 0 }),
+      );
+    }
+  });
 });

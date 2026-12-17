@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   createItemId,
@@ -11,9 +12,15 @@ import {
   version,
 } from "../src/index.js";
 
+const packageVersion = (
+  JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
+    readonly version: string;
+  }
+).version;
+
 describe("@payoutjp/core", () => {
-  it("exports its placeholder version", () => {
-    expect(version).toBe("0.1.0-alpha.2");
+  it("exports its package manifest version", () => {
+    expect(version).toBe(packageVersion);
   });
 
   it("creates each branded identifier without changing its value", () => {

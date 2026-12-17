@@ -133,8 +133,8 @@ payoutjp audit recipients.csv --profile bank-generic-jp@0.1.0 --mapping columns.
 
 必要な環境:
 
-- Node.js 24
-- Corepack経由のpnpm 11.25.0
+- Node.js 22以降（Node.js 24 LTSをCI基準として検証）
+- Corepack経由のpnpm 12.28.0
 
 ```sh
 corepack enable pnpm

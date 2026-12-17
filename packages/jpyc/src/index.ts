@@ -39,4 +39,8 @@ export {
   jpycZeroAddressRule,
 } from "./rules.js";
 
-export { type ValidateJpycDestinationV1Options, validateJpycDestinationV1 } from "./validate.js";
+export {
+  prepareJpycDestinationValidatorV1,
+  type ValidateJpycDestinationV1Options,
+  validateJpycDestinationV1,
+} from "./validate.js";

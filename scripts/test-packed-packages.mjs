@@ -17,11 +17,11 @@ if (packageManagerPath === undefined) {
 }
 
 function runPnpm(args, cwd, options = {}) {
-  return execFileSync(process.execPath, [packageManagerPath, ...args], {
-    cwd,
-    encoding: "utf8",
-    ...options,
-  });
+  const executionOptions = { cwd, encoding: "utf8", ...options };
+  if (/\.[cm]?js$/.test(packageManagerPath)) {
+    return execFileSync(process.execPath, [packageManagerPath, ...args], executionOptions);
+  }
+  return execFileSync(packageManagerPath, args, executionOptions);
 }
 
 function archiveEntries(archive) {
@@ -77,15 +77,20 @@ try {
     archives.set(entry.name, archive);
   }
 
+  const cliManifest = JSON.parse(
+    readFileSync(join(repositoryRoot, "packages", "cli", "package.json"), "utf8"),
+  );
+  const externalOverrides = Object.fromEntries(
+    Object.entries(cliManifest.dependencies ?? {})
+      .filter(([name]) => !name.startsWith("@payoutjp/"))
+      .map(([name, range]) => [name, String(range).replace(/^[\^~]/, "")]),
+  );
   const dependencies = Object.fromEntries(
     [...archives].map(([name, archive]) => [name, `file:${archive}`]),
   );
   const overrides = {
     ...dependencies,
-    commander: "15.0.0",
-    "csv-parse": "7.0.3",
-    yaml: "2.9.0",
-    zod: "4.5.4",
+    ...externalOverrides,
   };
   writeFileSync(
     join(consumerDirectory, "package.json"),
@@ -179,6 +184,39 @@ try {
   );
   if (JSON.parse(auditOutput).summary.passedItems !== 1)
     throw new Error("Packaged CSV mapping failed");
+
+  const cp932CsvPath = join(consumerDirectory, "recipients-cp932.csv");
+  writeFileSync(
+    cp932CsvPath,
+    Buffer.concat([
+      Buffer.from([
+        0x8b, 0xe2, 0x8d, 0x73, 0x2c, 0x8e, 0x78, 0x93, 0x58, 0x2c, 0x8e, 0xed, 0x95, 0xca, 0x2c,
+        0x94, 0xd4, 0x8d, 0x86, 0x2c, 0x96, 0xbc, 0x8b, 0x60, 0x0d, 0x0a,
+      ]),
+      Buffer.from("1234,001,", "ascii"),
+      Buffer.from([0x95, 0x81, 0x92, 0xca]),
+      Buffer.from(",0123456,SYNTHETIC\r\n", "ascii"),
+    ]),
+  );
+  const cp932Output = execFileSync(
+    process.execPath,
+    [
+      join(consumerDirectory, "node_modules/@payoutjp/cli/dist/main.js"),
+      "audit",
+      cp932CsvPath,
+      "--profile",
+      "bank-generic-jp@0.1.0",
+      "--mapping",
+      mappingPath,
+      "--encoding",
+      "cp932",
+      "--format",
+      "json",
+    ],
+    { cwd: consumerDirectory, encoding: "utf8" },
+  );
+  if (JSON.parse(cp932Output).summary.passedItems !== 1)
+    throw new Error("Packaged CP932 CSV audit failed");
 
   process.stdout.write(`Packed consumer check passed for ${[...archives.keys()].join(", ")}\n`);
 } finally {

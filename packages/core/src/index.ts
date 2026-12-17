@@ -9,7 +9,22 @@ export {
   summarizeValidationItems,
 } from "./aggregation.js";
 
-export { compareFindings, executeRules, sortFindings } from "./engine.js";
+export {
+  compareFindings,
+  executeRules,
+  type PreparedRuleExecutor,
+  prepareRuleExecutor,
+  sortFindings,
+} from "./engine.js";
+
+export {
+  freezeSnapshot,
+  type PreparedProfileExecution,
+  type PrepareProfileExecutionOptions,
+  prepareProfileExecution,
+  resolveItemId,
+  validateItemIndex,
+} from "./prepared.js";
 
 export {
   isPayoutJpError,

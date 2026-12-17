@@ -81,7 +81,7 @@ The exact file split may evolve, but package responsibilities and dependency dir
 
 ## 2. Runtime and language
 
-- Node.js 24
+- Node.js 22+ (Node.js 24 LTS primary CI target)
 - TypeScript strict mode
 - ECMAScript modules for normal packages
 - UTF-8 source and data files
@@ -120,7 +120,7 @@ Root `package.json` should include:
 {
   "private": true,
   "engines": {
-    "node": ">=24 <25"
+    "node": ">=22"
   },
   "packageManager": "pnpm@<pinned-version>"
 }
@@ -246,7 +246,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v4
         with:
-          version: 11.25.0
+          version: 12.28.0
       - uses: actions/setup-node@v6
         with:
           node-version: 24

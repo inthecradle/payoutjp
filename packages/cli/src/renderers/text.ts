@@ -62,8 +62,14 @@ export function renderTextReport(
 
   const omitted =
     report.summary.errors + report.summary.warnings + report.summary.infos - displayed;
-  if (omitted > 0)
-    lines.push("", `Omitted: ${omitted} findings. Use --format json for the complete report.`);
+  if (omitted > 0) {
+    lines.push(
+      "",
+      options.locale === "ja"
+        ? `省略: ${omitted}件の指摘を表示省略しました。全件を確認するには --format json を使用してください。`
+        : `Omitted: ${omitted} findings. Use --format json for the complete report.`,
+    );
+  }
 
   return `${lines.join("\n")}\n`;
 }

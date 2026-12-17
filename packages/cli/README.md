@@ -2,7 +2,7 @@
 
 Local Bank destination validation with deterministic text/JSON reports and CI exit codes.
 Version `0.1.0-alpha.2` adds JSON/CSV batch audit, explicit CSV mappings, Japanese human diagnostics,
-and setup/inspection commands. Requires Node.js 24. Alpha.1 supports single JSON `validate` only.
+and setup/inspection commands. Requires Node.js 22+ (Node.js 24 LTS tested in CI). Alpha.1 supports single JSON `validate` only.
 
 For the npm distribution:
 
@@ -34,7 +34,7 @@ by `init`.
 Commands:
 
 - `validate <file|-> --profile <id@version>`: one UTF-8 JSON destination or request wrapper.
-- `audit <file|-> --profile <id@version>`: one Bank Profile and UTF-8 JSON batch or header CSV.
+- `audit <file|-> --profile <id@version>`: one Bank Profile and UTF-8 JSON batch or header CSV (UTF-8 default, explicit `--encoding cp932` supported for CSV).
 - `profiles list [--all]` / `profiles show <id@version>`: installed Bank Profiles.
 - `registry status` / `doctor`: local Registry digests, Profile references, and environment checks.
 - `init --directory <new-directory> [--template bank-csv]`: synthetic CSV starter project.

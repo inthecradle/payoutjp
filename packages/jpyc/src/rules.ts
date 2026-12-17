@@ -59,21 +59,43 @@ function finding(
   };
 }
 
-interface JpycRuleDefinition<TParams extends Record<string, unknown>> {
+interface JpycRuleDefinition<TParams extends Record<string, unknown>, TCompiled = TParams> {
   readonly id: string;
   readonly defaultSeverity: Severity;
   readonly paramsSchema: z.ZodType<TParams>;
-  readonly applies?: (context: Readonly<JpycRuleContextV1>, params: Readonly<TParams>) => boolean;
+  readonly compileParams?: (params: Readonly<TParams>) => TCompiled;
+  readonly applies?: (context: Readonly<JpycRuleContextV1>, params: Readonly<TCompiled>) => boolean;
   readonly evaluate: (
     context: Readonly<JpycRuleContextV1>,
-    params: Readonly<TParams>,
+    params: Readonly<TCompiled>,
     rule: Rule<JpycRuleContextV1>,
   ) => readonly FindingV1[];
 }
 
-function defineJpycRule<TParams extends Record<string, unknown>>(
-  definition: JpycRuleDefinition<TParams>,
+function defineJpycRule<TParams extends Record<string, unknown>, TCompiled = TParams>(
+  definition: JpycRuleDefinition<TParams, TCompiled>,
 ): Rule<JpycRuleContextV1> {
+  const compiledCache = new WeakMap<object, TCompiled>();
+
+  function resolveParams(rawParams: unknown): TCompiled {
+    if (typeof rawParams === "object" && rawParams !== null && Object.isFrozen(rawParams)) {
+      const cached = compiledCache.get(rawParams);
+      if (cached !== undefined) {
+        return cached;
+      }
+      const parsed = definition.paramsSchema.parse(rawParams);
+      const compiled = definition.compileParams
+        ? definition.compileParams(parsed)
+        : (parsed as unknown as TCompiled);
+      compiledCache.set(rawParams, compiled);
+      return compiled;
+    }
+    const parsed = definition.paramsSchema.parse(rawParams);
+    return definition.compileParams
+      ? definition.compileParams(parsed)
+      : (parsed as unknown as TCompiled);
+  }
+
   const rule: Rule<JpycRuleContextV1> = {
     id: createRuleId(definition.id),
     defaultSeverity: definition.defaultSeverity,
@@ -81,11 +103,11 @@ function defineJpycRule<TParams extends Record<string, unknown>>(
       return definition.paramsSchema.parse(input ?? {});
     },
     applies(context): boolean {
-      const params = definition.paramsSchema.parse(context.params);
+      const params = resolveParams(context.params);
       return definition.applies?.(context, params) ?? true;
     },
     evaluate(context): readonly FindingV1[] {
-      const params = definition.paramsSchema.parse(context.params);
+      const params = resolveParams(context.params);
       return definition.evaluate(context, params, rule);
     },
   };
@@ -102,6 +124,19 @@ function addressesEqual(left: string, right: string): boolean {
 
 function compareStrings(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function hasJpycRegistryEntries(context: Readonly<JpycRuleContextV1>): boolean {
+  for (const registry of context.registries.values()) {
+    if (
+      registry.kind === "jpyc-contracts" &&
+      registry.payload.kind === "jpyc-contracts" &&
+      registry.payload.entries.length > 0
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function registryEntries(context: Readonly<JpycRuleContextV1>): readonly JpycContractEntryV1[] {
@@ -254,7 +289,7 @@ export const jpycSupportedChainRule = defineJpycRule({
   id: "JPYC-CHAIN-001",
   defaultSeverity: "error",
   paramsSchema: RegistryEnvironmentParamsSchema,
-  applies: (context) => registryEntries(context).length > 0,
+  applies: (context) => hasJpycRegistryEntries(context),
   evaluate(context, params, rule) {
     if (currentEntry(context, params.environment, context.destination.chainId) !== undefined) {
       return [];

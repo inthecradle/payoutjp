@@ -3,7 +3,7 @@
 Deterministic validation contracts, report aggregation, rule execution, Registry integrity checks,
 and redaction primitives for PayoutJP.
 
-Version `0.1.0-alpha.2` requires Node.js 24. It preserves `ValidationReportV1` and exports `ItemIdSchema` so
+Version `0.1.0-alpha.2` targets Node.js 22+ (Node.js 24 LTS tested in CI). It preserves `ValidationReportV1` and exports `ItemIdSchema` so
 adapters can validate report-visible identifiers at the input boundary.
 
 ```sh

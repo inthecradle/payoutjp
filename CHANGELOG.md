@@ -7,6 +7,31 @@ breaking changes.
 
 ## [Unreleased]
 
+### Added
+
+- Explicit `--encoding cp932` (Shift_JIS / Windows-31J) CSV input support for Bank `audit`
+  (UTF-8 remains default; invalid bytes and UTF-8 BOM under CP932 fail with exit code 2 without
+  silent replacement characters).
+- Reusable `prepareRuleExecutor`, `prepareProfileExecution`, `freezeSnapshot`, `validateItemIndex`,
+  and `resolveItemId` primitives in `@payoutjp/core`, and `prepareJpycDestinationValidatorV1` in
+  `@payoutjp/jpyc`.
+- Root `clean` script (`scripts/clean.mjs`) to remove build and coverage artifacts across packages.
+
+### Changed
+
+- Refactored rule execution and prepared validators to eliminate per-row Zod parameter re-parsing,
+  per-row charset `Set` allocation, repeated rule sorting, and repeated CSV header index lookups,
+  and added O(1) bank-branch membership indexing (`bankBranchSetIndex`), improving 10,000-row
+  synthetic Bank CSV audit throughput and lowering peak RSS.
+- Relaxed `engines.node` and `doctor` runtime checks from Node.js 24-only (`>=24 <25`) to
+  Node.js `>=22` (Node.js 24 LTS remains the primary CI target).
+- Split CLI `audit` batch CSV/JSON loaders, per-command option schemas, and localized Japanese
+  error/omission diagnostics (`--locale ja`) into dedicated modules.
+- Single-sourced the CLI version from `packages/cli/package.json` and synchronized packed-consumer
+  dependency overrides automatically.
+- Updated workspace toolchain dependencies (`pnpm` 12.28.0, `vitest` 5.1.2, `vite` 8.4.2, `zod`
+  `^4.6.7`).
+
 ## [0.1.0-alpha.2] - 2026-10-03
 
 Published to npm under the `alpha` tag. Public package scope remains Core/Bank/CLI.
