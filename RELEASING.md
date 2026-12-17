@@ -39,7 +39,7 @@ Future publishes remain separate maintainer operations. Never reuse a released v
 2. Confirm the maintainer controls the `@payoutjp` npm scope and can publish all three names.
 3. Confirm npm authentication, required two-factor authentication, and the `alpha` dist-tag.
 4. Confirm GitHub private vulnerability reporting is enabled for the repository.
-5. Run `pnpm install --frozen-lockfile` with Node.js 24 and pnpm 12.28.0.
+5. Run `pnpm install --frozen-lockfile` with Node.js 24 and pnpm 12.29.0.
 6. Run `pnpm release:check`.
 7. Review package manifests, tarball file lists, licenses, README, CHANGELOG, and the release diff.
 8. Confirm successful CI on all three operating systems for the release commit.

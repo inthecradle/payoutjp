@@ -29,7 +29,7 @@ breaking changes.
   error/omission diagnostics (`--locale ja`) into dedicated modules.
 - Single-sourced the CLI version from `packages/cli/package.json` and synchronized packed-consumer
   dependency overrides automatically.
-- Updated workspace toolchain dependencies (`pnpm` 12.28.0, `vitest` 5.1.2, `vite` 8.4.2, `zod`
+- Updated workspace toolchain dependencies (`pnpm` 12.29.0, `vitest` 5.1.2, `vite` 8.4.4, `zod`
   `^4.6.7`).
 
 ## [0.1.0-alpha.2] - 2026-10-03

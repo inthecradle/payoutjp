@@ -246,7 +246,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v4
         with:
-          version: 12.28.0
+          version: 12.29.0
       - uses: actions/setup-node@v6
         with:
           node-version: 24

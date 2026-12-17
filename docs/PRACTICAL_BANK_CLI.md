@@ -18,7 +18,7 @@ payoutjp audit recipients.csv --profile bank-generic-jp@0.1.0 --mapping columns.
 
 ## ソースから利用する
 
-Node.js 24 / pnpm 12.28.0を使い、リポジトリ直下でビルドします。
+Node.js 24 / pnpm 12.29.0を使い、リポジトリ直下でビルドします。
 ディレクトリ移動後も実行できるよう、CLIの絶対パスを保持する関数を定義します。
 
 ```sh
