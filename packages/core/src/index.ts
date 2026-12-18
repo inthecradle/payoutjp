@@ -1,5 +1,5 @@
 /** Version of the local Core package candidate. */
-export const version = "0.1.0-alpha.2";
+export const version = "0.1.0-alpha.3";
 
 export { ItemIdSchema } from "./identifier-schema.js";
 

@@ -1,6 +1,6 @@
 {
   "name": "payoutjp-workspace",
-  "version": "0.1.0-alpha.2",
+  "version": "0.1.0-alpha.3",
   "private": true,
   "description": "Local-first compatibility validation for Japanese payout destinations",
   "license": "Apache-2.0",

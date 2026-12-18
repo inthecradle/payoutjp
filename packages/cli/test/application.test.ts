@@ -32,7 +32,7 @@ describe("payoutjp CLI", () => {
   it("prints the version without diagnostics", () => {
     const result = runCli(["--version"]);
     expect(result.status).toBe(0);
-    expect(result.stdout).toBe("0.1.0-alpha.2\n");
+    expect(result.stdout).toBe("0.1.0-alpha.3\n");
     expect(result.stderr).toBe("");
   });
 

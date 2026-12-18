@@ -3,11 +3,13 @@
 Deterministic validation contracts, report aggregation, rule execution, Registry integrity checks,
 and redaction primitives for PayoutJP.
 
-Version `0.1.0-alpha.2` targets Node.js 22+ (Node.js 24 LTS tested in CI). It preserves `ValidationReportV1` and exports `ItemIdSchema` so
-adapters can validate report-visible identifiers at the input boundary.
+Version `0.1.0-alpha.3` targets Node.js 22+ (Node.js 24 LTS tested in CI). It preserves
+`ValidationReportV1` and adds `prepareRuleExecutor` and `prepareProfileExecution` for efficient
+repeated rule execution. Adapters can use `ItemIdSchema` to validate report-visible identifiers
+at the input boundary.
 
 ```sh
-npm install @payoutjp/core@0.1.0-alpha.2
+npm install @payoutjp/core@0.1.0-alpha.3
 ```
 
 For reproducibility, reports identify the tool, Profile versions, and exact Registry digests, and

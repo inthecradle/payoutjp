@@ -1,6 +1,6 @@
 {
   "name": "@payoutjp/cli",
-  "version": "0.1.0-alpha.2",
+  "version": "0.1.0-alpha.3",
   "description": "Local-first PayoutJP command-line validator",
   "license": "Apache-2.0",
   "repository": {

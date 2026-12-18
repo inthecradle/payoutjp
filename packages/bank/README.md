@@ -3,10 +3,11 @@
 Conservative structural validation for Japanese bank-transfer destinations. The package does not
 bundle a production Bank Registry and does not verify account existence or ownership.
 
-Version `0.1.0-alpha.2` adds `prepareBankTransferValidatorV1` for repeated validation. Requires Node.js 22+ (Node.js 24 LTS tested in CI).
+Version `0.1.0-alpha.3` improves repeated validation with prepared rule execution and indexed
+Bank Registry lookups. Requires Node.js 22+ (Node.js 24 LTS tested in CI).
 
 ```sh
-npm install @payoutjp/bank@0.1.0-alpha.2
+npm install @payoutjp/bank@0.1.0-alpha.3
 ```
 
 ```ts

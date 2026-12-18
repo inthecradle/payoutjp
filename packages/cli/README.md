@@ -1,13 +1,13 @@
 # @payoutjp/cli
 
 Local Bank destination validation with deterministic text/JSON reports and CI exit codes.
-Version `0.1.0-alpha.2` adds JSON/CSV batch audit, explicit CSV mappings, Japanese human diagnostics,
-and setup/inspection commands. Requires Node.js 22+ (Node.js 24 LTS tested in CI). Alpha.1 supports single JSON `validate` only.
+Version `0.1.0-alpha.3` improves Bank JSON/CSV batch audit performance and adds explicit CP932
+(Shift_JIS / Windows-31J) CSV input. Requires Node.js 22+ (Node.js 24 LTS tested in CI).
 
 For the npm distribution:
 
 ```sh
-npm install --global @payoutjp/cli@0.1.0-alpha.2
+npm install --global @payoutjp/cli@0.1.0-alpha.3
 payoutjp init --template bank-csv --directory ./payoutjp-demo
 cd payoutjp-demo
 payoutjp doctor
