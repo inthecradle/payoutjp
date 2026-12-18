@@ -9,7 +9,7 @@ breaking changes.
 
 ## [0.1.0-alpha.3] - 2026-12-18
 
-Source candidate for Core/Bank/CLI.
+Published to npm under the `alpha` tag. Public package scope remains Core/Bank/CLI.
 
 ### Added
 
@@ -104,6 +104,6 @@ First free OSS alpha published to npm and released from the public source reposi
 There is no migration from an earlier published version.
 
 [Unreleased]: https://github.com/inthecradle/payoutjp/compare/v0.1.0-alpha.3...HEAD
-[0.1.0-alpha.3]: https://github.com/inthecradle/payoutjp/compare/v0.1.0-alpha.2...v0.1.0-alpha.3
+[0.1.0-alpha.3]: https://github.com/inthecradle/payoutjp/releases/tag/v0.1.0-alpha.3
 [0.1.0-alpha.2]: https://github.com/inthecradle/payoutjp/releases/tag/v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/inthecradle/payoutjp/releases/tag/v0.1.0-alpha.1

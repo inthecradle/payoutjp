@@ -5,9 +5,9 @@
 PayoutJP is a local-first compatibility toolkit for validating Japanese bank and JPYC payout
 destinations before they reach a bank or wallet integration.
 
-> Status: `0.1.0-alpha.2` free OSS alpha. Core, the conservative Bank subset, and the Bank CLI
+> Status: `0.1.0-alpha.3` free OSS alpha. Core, the conservative Bank subset, and the Bank CLI
 > are published on npm under the `alpha` tag. The CLI includes single JSON validation, JSON/CSV
-> batch audit, explicit mappings, and setup commands. JPYC remains an unpublished library preview.
+> batch audit, explicit mappings, CP932 CSV input, and setup commands. JPYC remains an unpublished library preview.
 > Scanner and Action remain placeholders.
 
 ## Design goals
@@ -59,7 +59,7 @@ select a Profile explicitly:
 Install the alpha:
 
 ```sh
-npm install --global @payoutjp/cli@0.1.0-alpha.2
+npm install --global @payoutjp/cli@0.1.0-alpha.3
 payoutjp --version
 ```
 
@@ -108,10 +108,10 @@ in this repository is covered by the repository license even when its package is
 
 ## Bank CSV quickstart
 
-Install the pinned alpha with Node.js 24 and run the fictional sample:
+Install the pinned alpha with Node.js 22 or later and run the fictional sample:
 
 ```sh
-npm install --global @payoutjp/cli@0.1.0-alpha.2
+npm install --global @payoutjp/cli@0.1.0-alpha.3
 payoutjp init --template bank-csv --directory ./payoutjp-demo
 cd payoutjp-demo
 payoutjp doctor

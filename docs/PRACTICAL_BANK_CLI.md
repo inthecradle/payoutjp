@@ -1,12 +1,12 @@
 # Bank CSVの一括検査
 
-公開済み`0.1.0-alpha.2`の機能です。alpha.1には含まれません。
+一括検査は`0.1.0-alpha.2`から利用でき、CP932 CSV入力は`0.1.0-alpha.3`で追加されました。
 Node.js 22以降（Node.js 24 LTS検証済み）でCLIの版を固定してインストールします。
 
 ## 初めて試す
 
 ```sh
-npm install --global @payoutjp/cli@0.1.0-alpha.2
+npm install --global @payoutjp/cli@0.1.0-alpha.3
 payoutjp init --template bank-csv --directory ./payoutjp-demo
 cd payoutjp-demo
 payoutjp doctor
@@ -133,7 +133,7 @@ digest一致はRegistryの内容の整合性であり、最新性・網羅性・
 ## CIと終了コード
 
 CIでは公開済み版と追加機能の範囲を確認し、使用するpackage版を固定します。
-配布CLIは`npm install --global @payoutjp/cli@0.1.0-alpha.2`で版を固定します。ソースをビルドする通常のcommand stepでも利用できます。
+配布CLIは`npm install --global @payoutjp/cli@0.1.0-alpha.3`で版を固定します。ソースをビルドする通常のcommand stepでも利用できます。
 
 ```yaml
 - name: Build

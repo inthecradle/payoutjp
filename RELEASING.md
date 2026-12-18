@@ -16,9 +16,9 @@ Registry is included.
 
 ## Current alpha
 
-`0.1.0-alpha.2` is published for Core/Bank/CLI under the npm `alpha` tag. The Registry consumer
+`0.1.0-alpha.3` is published for Core/Bank/CLI under the npm `alpha` tag. The Registry consumer
 and artifact checksums are verified. Changes and migration notes are recorded in
-[CHANGELOG.md](./CHANGELOG.md) and the [release notes](./docs/releases/0.1.0-alpha.2.md).
+[CHANGELOG.md](./CHANGELOG.md) and the [release notes](./docs/releases/0.1.0-alpha.3.md).
 Future publishes remain separate maintainer operations. Never reuse a released version or tag.
 
 ## GitHub review preparation
@@ -63,7 +63,7 @@ pnpm --filter @payoutjp/cli publish --access public --tag alpha
 ```
 
 Verify the installed CLI from a clean directory before creating the immutable full-version tag
-(alpha.2: `v0.1.0-alpha.2`) and GitHub Release. Do not create moving `v0` or `v0.1` tags for
+(alpha.3: `v0.1.0-alpha.3`) and GitHub Release. Do not create moving `v0` or `v0.1` tags for
 this CLI-only alpha; those tags are reserved for a future dedicated Action release.
 
 ## Rollback

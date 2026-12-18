@@ -1,6 +1,6 @@
 # 08 — CLI Specification
 
-> **Published alpha:** `0.1.0-alpha.2`. This specification describes implemented Bank
+> **Published alpha:** `0.1.0-alpha.3`. This specification describes implemented Bank
 > commands unless explicitly marked deferred. Published alpha.1 supports single JSON `validate` only.
 > See the [Bank CSV guide](./PRACTICAL_BANK_CLI.md) for a runnable source-checkout quickstart.
 

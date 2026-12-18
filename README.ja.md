@@ -5,8 +5,8 @@
 PayoutJPは、日本の銀行振込およびJPYCの送金先を、銀行やウォレットとの統合に渡す前に検証するための
 ローカルファーストな互換性ツールキットです。
 
-> ステータス: `0.1.0-alpha.2` 無料OSS alpha。Core、保守的なBankサブセット、Bank CLIを
-> npmの`alpha`タグで公開しています。単一JSON検査、一括JSON/CSV検査、列マッピング、導入支援を提供します。
+> ステータス: `0.1.0-alpha.3` 無料OSS alpha。Core、保守的なBankサブセット、Bank CLIを
+> npmの`alpha`タグで公開しています。単一JSON検査、一括JSON/CSV検査、列マッピング、CP932 CSV入力、導入支援を提供します。
 > JPYCは未公開のライブラリプレビューです。ScannerとActionはプレースホルダーのままです。
 
 ## 設計目標
@@ -59,7 +59,7 @@ GitHub Actionの動作は、実装済みスコープに含まれません。
 alpha版をインストールします。
 
 ```sh
-npm install --global @payoutjp/cli@0.1.0-alpha.2
+npm install --global @payoutjp/cli@0.1.0-alpha.3
 payoutjp --version
 ```
 
@@ -111,10 +111,10 @@ PayoutJPは、選択したProfileとRegistryに対してローカルデータと
 
 ### Bank CSVを試す
 
-Node.js 24で公開済みのalpha.2をインストールし、架空サンプルを検査します。
+Node.js 22以降で公開済みのalpha.3をインストールし、架空サンプルを検査します。
 
 ```sh
-npm install --global @payoutjp/cli@0.1.0-alpha.2
+npm install --global @payoutjp/cli@0.1.0-alpha.3
 payoutjp init --template bank-csv --directory ./payoutjp-demo
 cd payoutjp-demo
 payoutjp doctor
